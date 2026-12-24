@@ -26,20 +26,26 @@ cA0_nom = 5.1       # mol/L
 
 def ode(x, u, p):
     """Right-hand side dx/dt, equations (1)-(5)."""
+    # Unpack states, inputs and feed concentration
     cA, cB, th_R, th_J = x[0], x[1], x[2], x[3]
     F, Q_C = u[0], u[1]
     cA0 = p
 
+    # Arrhenius rate constants (temperature must be in kelvin)
+    # Reactions: A -> B (k1), B -> C (k2), 2A -> D (k3)
     T = th_R + 273.15
     k1 = k01 * ca.exp(-E1_R / T)
     k2 = k02 * ca.exp(-E2_R / T)
     k3 = k03 * ca.exp(-E3_R / T)
 
+    # Mass balances: in/out flow and reaction terms
     dcA = F * (cA0 - cA) - k1 * cA - k3 * cA**2
     dcB = -F * cB + k1 * cA - k2 * cB
+    # Reactor energy balance: feed flow, heat exchange with jacket, reaction heat
     dth_R = (F * (theta_0 - th_R)
              + k_W * A_R / (rho * Cp * V_R) * (th_J - th_R)
              - (k1 * cA * dH1 + k2 * cB * dH2 + k3 * cA**2 * dH3) / (rho * Cp))
+    # Jacket energy balance: cooling rate (Q_C <= 0) and heat from reactor
     dth_J = (Q_C + k_W * A_R * (th_R - th_J)) / (m_J * Cp_J)
 
     return ca.vertcat(dcA, dcB, dth_R, dth_J)
@@ -47,9 +53,11 @@ def ode(x, u, p):
 
 def make_simulator(dt):
     """Return a CasADi integrator that advances the plant by dt hours."""
+    # Symbolic variables used to build the ODE
     x = ca.SX.sym("x", 4)
     u = ca.SX.sym("u", 2)
     p = ca.SX.sym("p")
+    # Inputs and cA0 are held constant during each time step
     dae = {"x": x, "p": ca.vertcat(u, p), "ode": ode(x, u, p)}
     return ca.integrator("sim", "cvodes", dae, 0.0, dt)
 
@@ -64,10 +72,13 @@ if __name__ == "__main__":
     # Open-loop test with constant inputs
     dt = 0.005                              # h (18 s)
     N = 100                                 # 0.5 h in total
+    # Initial state [cA, cB, theta_R, theta_J] and constant inputs [F, Q_C]
     x0 = np.array([0.8, 0.5, 134.14, 130.0])
     u = np.array([20, -4500])
 
+    # Build the simulator once and reuse it at every step
     sim = make_simulator(dt)
+    # State trajectory: one row per time instant, one column per state
     X = np.zeros((N + 1, 4))
     X[0] = x0
     for k in range(N):
@@ -75,6 +86,7 @@ if __name__ == "__main__":
 
     print("Final state:", np.round(X[-1], 3))
 
+    # Plot the four states over time
     t = np.arange(N + 1) * dt
     labels = ["cA [mol/L]", "cB [mol/L]", "theta_R [degC]", "theta_J [degC]"]
     fig, axes = plt.subplots(4, 1, sharex=True, figsize=(7, 9))
