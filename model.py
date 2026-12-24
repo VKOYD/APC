@@ -65,7 +65,7 @@ if __name__ == "__main__":
     dt = 0.005                              # h (18 s)
     N = 100                                 # 0.5 h in total
     x0 = np.array([0.8, 0.5, 134.14, 130.0])
-    u = np.array([18.83, -4495.7])
+    u = np.array([20, -4500])
 
     sim = make_simulator(dt)
     X = np.zeros((N + 1, 4))
